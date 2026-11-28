@@ -6,6 +6,7 @@ import numpy as np
 import pandas as pd
 import streamlit as st
 
+import admin_view
 import db
 
 try:
@@ -365,27 +366,4 @@ with tab_about:
 # ------------------------------------------------------------------ admin tab
 if is_admin:
     with tab_admin:
-        st.subheader("Usage overview")
-        st.caption("Anonymous totals only. Passwords and individual health details are never "
-                   "shown here. Only checks saved by signed-in users are counted.")
-        s = db.stats()
-        m1, m2, m3, m4 = st.columns(4)
-        m1.metric("Registered users", s["users"])
-        m2.metric("Saved checks", s["checks"])
-        m3.metric("Avg symptoms per check", s["avg_symptoms"])
-        m4.metric("Checks with red flags", s["red_flag_checks"])
-
-        if s["checks"]:
-            st.markdown("**Saved checks per day**")
-            st.bar_chart(pd.Series(s["checks_per_day"]).sort_index())
-            st.markdown("**Most common top results**")
-            st.bar_chart(pd.DataFrame(s["top_conditions"], columns=["Condition", "Checks"])
-                         .set_index("Condition"))
-            st.markdown("**Most selected symptoms**")
-            st.bar_chart(pd.DataFrame([(nice(k), v) for k, v in s["top_symptoms"]],
-                                      columns=["Symptom", "Times selected"]).set_index("Symptom"))
-        else:
-            st.info("No saved checks yet.")
-        if s["signups_per_day"]:
-            st.markdown("**New accounts per day**")
-            st.bar_chart(pd.Series(s["signups_per_day"]).sort_index())
+        admin_view.render(model, rank, desc, prec, profiles, stress, user, admin_names())

@@ -1,4 +1,5 @@
 """Run from the project root:  python -m unittest discover -s tests -v"""
+import json
 import os
 import sqlite3
 import sys
@@ -113,6 +114,48 @@ class TestDatabase(unittest.TestCase):
         db.save_check(amy["id"], self._sample_result(), self.path)
         self.assertEqual(len(db.list_checks(amy["id"], self.path)), 1)
         self.assertEqual(db.list_checks(bob["id"], self.path), [])
+
+    def test_stats_are_aggregated_and_anonymous(self):
+        db.register("amy", "longpassword", self.path)
+        db.register("bob", "longpassword", self.path)
+        amy = db.login("amy", "longpassword", self.path)
+        bob = db.login("bob", "longpassword", self.path)
+        for user, n in ((amy, 2), (bob, 1)):
+            for _ in range(n):
+                db.save_check(user["id"], self._sample_result(), self.path)
+        s = db.stats(self.path)
+        self.assertEqual(s["users"], 2)
+        self.assertEqual(s["checks"], 3)
+        self.assertEqual(s["top_conditions"][0], ("Acne", 3))
+        self.assertEqual(dict(s["top_symptoms"])["itching"], 3)
+        text = json.dumps(s)
+        for private in ("longpassword", "amy", "bob"):
+            self.assertNotIn(private, text)
+
+    def test_stats_on_empty_database(self):
+        s = db.stats(self.path)
+        self.assertEqual((s["users"], s["checks"], s["avg_symptoms"]), (0, 0, 0.0))
+
+
+    def test_list_users_has_no_secrets_and_counts_checks(self):
+        db.register("amy", "longpassword", self.path)
+        amy = db.login("amy", "longpassword", self.path)
+        db.save_check(amy["id"], self._sample_result(), self.path)
+        users = db.list_users(self.path)
+        self.assertEqual([(u["username"], u["n_checks"]) for u in users], [("amy", 1)])
+        self.assertEqual(set(users[0]), {"id", "username", "created_at", "n_checks"})
+
+    def test_delete_user_removes_checks(self):
+        db.register("amy", "longpassword", self.path)
+        db.register("bob", "longpassword", self.path)
+        amy = db.login("amy", "longpassword", self.path)
+        bob = db.login("bob", "longpassword", self.path)
+        db.save_check(amy["id"], self._sample_result(), self.path)
+        db.save_check(bob["id"], self._sample_result(), self.path)
+        db.delete_user(amy["id"], self.path)
+        self.assertIsNone(db.login("amy", "longpassword", self.path))
+        self.assertEqual(db.stats(self.path)["checks"], 1)        # amy's check went with her
+        self.assertEqual(len(db.list_checks(bob["id"], self.path)), 1)
 
 
 @unittest.skipIf(report is None, "reportlab not installed")

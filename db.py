@@ -145,3 +145,19 @@ def stats(path=None):
             "checks_per_day": dict(per_day),
             "top_conditions": conditions.most_common(8),
             "top_symptoms": symptoms.most_common(10)}
+
+
+def list_users(path=None):
+    """Account list for the admin: no passwords or hashes, only id, name, join date, check count."""
+    with closing(_connect(path)) as conn:
+        rows = conn.execute(
+            "SELECT u.id, u.username, u.created_at, COUNT(c.id) AS n_checks "
+            "FROM users u LEFT JOIN checks c ON c.user_id = u.id "
+            "GROUP BY u.id ORDER BY u.id").fetchall()
+    return [dict(r) for r in rows]
+
+
+def delete_user(user_id, path=None):
+    """Delete an account; its saved checks go with it (ON DELETE CASCADE)."""
+    with closing(_connect(path)) as conn, conn:
+        conn.execute("DELETE FROM users WHERE id = ?", (user_id,))
