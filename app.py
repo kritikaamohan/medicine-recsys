@@ -1,3 +1,4 @@
+import os
 from datetime import datetime
 
 import joblib
@@ -14,6 +15,18 @@ except ImportError:          # reportlab missing: fall back to the text summary
 
 st.set_page_config(page_title="MediGuide", page_icon="💊", layout="centered")
 db.init()
+
+
+def admin_names():
+    """Admin usernames come from a private setting, never from the code or GitHub."""
+    raw = os.environ.get("MEDIGUIDE_ADMINS", "")
+    if not raw:
+        try:
+            raw = st.secrets.get("MEDIGUIDE_ADMINS", "")
+        except Exception:        # no secrets file configured
+            raw = ""
+    return {n.strip().lower() for n in str(raw).split(",") if n.strip()}
+
 
 DISCLAIMER = ("MediGuide gives general information only. It is not a diagnosis or medical "
               "advice. Always check with a doctor or pharmacist before taking any medicine.")
@@ -117,10 +130,11 @@ def summary_text(res):
 
 # ------------------------------------------------------------------ sidebar: account
 user = st.session_state.get("user")
+is_admin = bool(user) and user["username"].lower() in admin_names()
 with st.sidebar:
     st.header("👤 Account")
     if user:
-        st.success(f"Signed in as **{user['username']}**")
+        st.success(f"Signed in as **{user['username']}**" + (" (admin)" if is_admin else ""))
         st.caption("Your checks are saved under 'My history'.")
         if st.button("Sign out", width="stretch"):
             st.session_state.pop("user", None)
@@ -161,7 +175,10 @@ st.caption("Tell us how you feel and get general guidance, simple self-care tips
            "medicines other patients rated well.")
 st.info(DISCLAIMER)
 
-tab_check, tab_hist, tab_about = st.tabs(["🩺 Check symptoms", "🗂️ My history", "ℹ️ About"])
+tab_labels = ["🩺 Check symptoms", "🗂️ My history", "ℹ️ About"] + (["🛠️ Admin"] if is_admin else [])
+tabs = st.tabs(tab_labels)
+tab_check, tab_hist, tab_about = tabs[0], tabs[1], tabs[2]
+tab_admin = tabs[3] if is_admin else None
 
 # ------------------------------------------------------------------ check tab
 with tab_check:
@@ -344,3 +361,31 @@ with tab_about:
         t["Top-3 accuracy"] = (t["top3"] * 100).round(1).astype(str) + "%"
         st.dataframe(t[["Symptoms given", "Top-1 accuracy", "Top-3 accuracy"]],
                      hide_index=True, width="stretch")
+
+# ------------------------------------------------------------------ admin tab
+if is_admin:
+    with tab_admin:
+        st.subheader("Usage overview")
+        st.caption("Anonymous totals only. Passwords and individual health details are never "
+                   "shown here. Only checks saved by signed-in users are counted.")
+        s = db.stats()
+        m1, m2, m3, m4 = st.columns(4)
+        m1.metric("Registered users", s["users"])
+        m2.metric("Saved checks", s["checks"])
+        m3.metric("Avg symptoms per check", s["avg_symptoms"])
+        m4.metric("Checks with red flags", s["red_flag_checks"])
+
+        if s["checks"]:
+            st.markdown("**Saved checks per day**")
+            st.bar_chart(pd.Series(s["checks_per_day"]).sort_index())
+            st.markdown("**Most common top results**")
+            st.bar_chart(pd.DataFrame(s["top_conditions"], columns=["Condition", "Checks"])
+                         .set_index("Condition"))
+            st.markdown("**Most selected symptoms**")
+            st.bar_chart(pd.DataFrame([(nice(k), v) for k, v in s["top_symptoms"]],
+                                      columns=["Symptom", "Times selected"]).set_index("Symptom"))
+        else:
+            st.info("No saved checks yet.")
+        if s["signups_per_day"]:
+            st.markdown("**New accounts per day**")
+            st.bar_chart(pd.Series(s["signups_per_day"]).sort_index())

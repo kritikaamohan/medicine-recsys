@@ -12,6 +12,7 @@ import os
 import re
 import secrets
 import sqlite3
+from collections import Counter
 from contextlib import closing
 from datetime import datetime
 from pathlib import Path
@@ -113,3 +114,34 @@ def list_checks(user_id, path=None):
 def delete_checks(user_id, path=None):
     with closing(_connect(path)) as conn, conn:
         conn.execute("DELETE FROM checks WHERE user_id = ?", (user_id,))
+
+
+def stats(path=None):
+    """Aggregated, anonymous usage numbers for the admin view.
+
+    Contains no passwords, usernames or per-user data. Only checks saved by
+    signed-in users are counted (guest checks are never stored).
+    """
+    with closing(_connect(path)) as conn:
+        n_users = conn.execute("SELECT COUNT(*) FROM users").fetchone()[0]
+        signups = conn.execute("SELECT substr(created_at, 1, 10) AS day, COUNT(*) AS n "
+                               "FROM users GROUP BY day").fetchall()
+        checks = conn.execute("SELECT created_at, result_json FROM checks").fetchall()
+
+    conditions, symptoms, per_day = Counter(), Counter(), Counter()
+    red_flag_checks = total_symptoms = 0
+    for row in checks:
+        res = json.loads(row["result_json"])
+        conditions[res["results"][0]["label"]] += 1
+        symptoms.update(res["symptoms"])
+        per_day[row["created_at"][:10]] += 1
+        red_flag_checks += bool(res.get("red_flags"))
+        total_symptoms += len(res["symptoms"])
+    n = len(checks)
+    return {"users": n_users, "checks": n,
+            "avg_symptoms": round(total_symptoms / n, 1) if n else 0.0,
+            "red_flag_checks": red_flag_checks,
+            "signups_per_day": {r["day"]: r["n"] for r in signups},
+            "checks_per_day": dict(per_day),
+            "top_conditions": conditions.most_common(8),
+            "top_symptoms": symptoms.most_common(10)}
