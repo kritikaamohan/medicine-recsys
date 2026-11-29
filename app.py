@@ -169,6 +169,7 @@ with st.sidebar:
     st.divider()
     st.caption("🔒 Please don't enter real personal or medical record details. "
                "This is an educational demo.")
+    st.caption(f"Debug: admin names configured = {len(admin_names())}")
 
 # ------------------------------------------------------------------ header
 st.title("💊 MediGuide")
