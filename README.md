@@ -5,7 +5,7 @@ A symptom guide that tells you what your symptoms might point to, how well they 
 **Try it:** https://kritikamohan-medicine-recsys.streamlit.app/
 **Built by:** Kritika Mohan, Zidio Internship Project 2 (Personalized Healthcare & Medicine Recommendation System)
 
-> **Please note:** MediGuide is a learning project. It gives general information only. It is not a diagnosis and not medical advice. Check with a doctor or pharmacist before taking any medicine, and don't enter real medical records.
+> ⚠️ **Please note:** MediGuide is a learning project. It gives general information only. It is not a diagnosis and not medical advice. Check with a doctor or pharmacist before taking any medicine, and don't enter real medical records.
 
 ## What it does
 
