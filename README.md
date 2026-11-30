@@ -1,84 +1,65 @@
-# MediGuide: Personalized Symptom & Medicine Guide
+# 💊 MediGuide
 
-A patient-facing web app that takes a person's symptoms, age, and medicine allergies, then shows the most likely matching conditions, simple self-care tips, and medicines that other patients rated well.
+A symptom guide that tells you what your symptoms might point to, how well they match, what you can do at home, and which medicines other patients rated well. It works without an account, and it is honest about what it does not know.
 
-**Live app:** https://kritikamohan-medicine-recsys.streamlit.app/
+**Try it:** https://kritikamohan-medicine-recsys.streamlit.app/
+**Built by:** [Your name], Zidio Internship, Project 1 (Personalized Healthcare & Medicine Recommendation System)
 
-> ⚠️ **Disclaimer:** MediGuide is an educational project. It gives general information only and is not a diagnosis or medical advice. Always check with a doctor or pharmacist before taking any medicine.
+> **Please note:** MediGuide is a learning project. It gives general information only. It is not a diagnosis and not medical advice. Check with a doctor or pharmacist before taking any medicine, and don't enter real medical records.
 
-## Features
+## What it does
 
-- **Symptom search:** pick from 131 symptoms by typing, with age and allergy inputs.
-- **Top 3 matching conditions** out of 41, from a machine-learning model.
-- **Match strength:** shows how many of a condition's typical symptoms the user reported (Strong, Possible, or Weak match), plus the other common symptoms to mention to a doctor.
-- **Safety checks:** an urgent-care banner for red-flag symptoms (such as chest pain or breathlessness) and for emergency conditions, and a low-reliability warning when fewer than 3 symptoms are entered.
-- **Medicine guidance:** medicines ranked from patient reviews, with allergy filtering and an age caution for children and adults over 65.
-- **Self-care tips** and condition descriptions.
-- **Downloadable summary** to share with a doctor.
-- **About tab** with how it works, its limitations, and a model-evaluation section for reviewers.
+You pick your symptoms, add your age and any medicine allergies, and MediGuide shows the three closest matching conditions out of 41. For each one you get:
+
+- a plain-language description and a few self-care tips,
+- how many of the condition's usual symptoms you reported (Strong, Possible or Weak match),
+- other symptoms that often go with it, so you know what to tell a doctor,
+- for 18 conditions, medicines that other patients rated well, with anything you are allergic to left out,
+- a PDF report you can take to a doctor.
+
+If you choose symptoms like chest pain or breathlessness, it shows an urgent-care warning no matter what the model predicts.
+
+## Guest first, account optional
+
+Anyone can use MediGuide straight away. It asks only for symptoms, age and optional allergies. There's no name, no email and no password, and the app stores nothing about a guest.
+
+If you come back often and want to keep track, you can create an account. Then your checks are saved under **My history**, where you can export them as CSV, reopen a past check, download its PDF, or delete everything.
 
 ## How it works
 
-1. **Symptoms to condition:** a Random Forest classifier takes the selected symptoms (131 binary features) and returns the top 3 likely conditions.
-2. **Match strength:** each condition's symptom profile is compared with the user's symptoms, so the result is easy to explain.
-3. **Condition to medicines:** drugs for each condition are ranked using Drugs.com patient reviews. The score combines the rating, the number of reviews, and how useful readers found each review. A Bayesian-style adjustment stops a drug with only a few reviews from outranking one with many.
-4. **Personalization and safety:** allergy matches are removed from the medicine list, and emergency or red-flag cases show an urgent-care message.
+1. A Random Forest (200 trees) compares your symptoms with the symptom patterns of 41 conditions.
+2. For the top three conditions, the app counts how many typical symptoms you matched. I show this instead of the model's probabilities, because those spread across 41 classes and look misleadingly low.
+3. Medicines come from Drugs.com patient reviews. A medicine's score rewards ratings that other readers found useful, and pulls medicines with very few reviews towards the condition's average, so three perfect reviews can't beat two hundred good ones.
+4. Passwords are never stored. Only a random salt and a PBKDF2-HMAC-SHA256 hash are kept.
 
-## Project structure
+## What I found in the data
 
-```
-medicine-recsys/
-├── app.py                          # Streamlit app
-├── requirements.txt                # pinned dependencies
-├── .streamlit/config.toml          # theme
-├── models/
-│   └── symptom_model.joblib        # trained classifier + symptom list
-├── outputs/
-│   ├── drug_rankings.csv           # ranked drugs per condition
-│   ├── description.csv             # condition descriptions
-│   ├── precautions_df.csv          # self-care tips
-│   ├── disease_profiles.csv        # typical symptoms per condition
-│   ├── stress_test.csv             # accuracy with fewer symptoms
-│   └── stress_test.png             # stress-test chart
-└── notebooks/
-    └── 01_explore_symptoms.ipynb   # cleaning, evaluation, drug ranking
-```
+Most of the work was checking whether the accuracy could be trusted.
 
-## Datasets
+- The training file has **4,920 rows but only 304 are unique**. Every condition is repeated 120 times.
+- On a normal random split, **1,470 of the 1,476 test rows** (99.6%) had an identical copy in the training set, so the 100% accuracy only meant memorisation.
+- After removing duplicates it still scored 100% on complete symptom lists, because each condition has its own small set of symptoms. The data looks synthetic and easy.
+- So I tested it with fewer symptoms (5-fold cross-validation on the 304 unique rows):
 
-- **Symptom-condition data** (`Training.csv`, `description.csv`, `precautions_df.csv`): the public Kaggle disease-symptom dataset with 4,920 rows, 131 symptoms, and 41 conditions.
-- **Drug reviews** (`drugsComTest_raw.csv`): the UCI / Kaggle Drugs.com review dataset (test split, 53,766 reviews).
+| Symptoms given | Top-1 | Top-3 |
+|---|---|---|
+| 100% | 100% | 100% |
+| 75% | 98.4% | 100% |
+| 50% | 85.9% | 98.4% |
+| 30% | 62.5% | 85.8% |
 
-The raw data is not included in this repository. Check each dataset's license on its source page.
+That is why the app shows three candidates and warns you when you enter fewer than three symptoms. These numbers come from one random run, so they can move by a few points.
 
-## Key findings
+- Two columns were both named `fluid_overload`. One was all zeros, so I kept the real one.
+- `medications.csv` looked shifted by one row (Pneumonia listed laxatives), so I didn't use it.
 
-- **Heavy duplication:** `Training.csv` has 4,920 rows but only **304 unique** ones (4,616 exact duplicates, 120 copies per condition).
-- **Data leakage:** in a random 70/30 split of the raw data, **1,470 of 1,476** test rows (99.6%) had an identical copy in the training set. The raw 100% accuracy therefore only shows memorization.
-- **Honest evaluation:** after removing duplicates and using stratified 5-fold cross-validation, Random Forest scored 1.0 top-1 and 1.0 top-3 on complete symptom lists, because each condition has its own small symptom set.
-- **Stress test (fewer symptoms given):** accuracy falls when users give fewer symptoms.
+## For admins
 
-  | Symptoms given | Top-1 | Top-3 |
-  |---|---|---|
-  | 100% | 100% | 100% |
-  | 75% | 98.4% | 100% |
-  | 50% | 85.9% | 98.4% |
-  | 30% | 62.5% | 85.8% |
+Admin status isn't stored in the database. The admin usernames are set in a private setting called `MEDIGUIDE_ADMINS` (an environment variable, or a Streamlit secret online), so there is no default admin password and nothing secret on GitHub.
 
-  This is why the app shows three candidate conditions and warns users who enter few symptoms. The results come from one random run on 304 rows, so expect small variation.
-- **Data bug fixed:** the file has two columns named `fluid_overload`. One is all zeros and the other holds the real data (only in Alcoholic hepatitis), so the empty one was dropped and the real one kept.
-- **Unusable file:** `medications.csv` appears misaligned (for example, Pneumonia lists laxatives and Tuberculosis lists cough suppressants), so it was not used.
-- **Drug ranking:** 7,701 reviews were mapped to 18 conditions.
+An admin who signs in sees a console with four sections: Overview, Analytics, Dataset explorer and User management. It shows totals and reference data only. It never shows passwords or anyone's health details.
 
-## Limitations
-
-- The symptom dataset looks synthetic and nearly perfectly separable, so the accuracy does not reflect real clinical performance.
-- Medicine suggestions exist for only 18 of the 41 conditions. For the others, the app advises seeing a doctor.
-- Model probabilities are not calibrated, so the app shows match strength instead of percentages.
-- Drug ratings are patient opinions, not clinical evidence. Brand and generic names are listed separately, and the allergy filter only matches medicine names, not ingredients.
-- The red-flag symptom list is a simple safety net and has not been reviewed by a medical professional.
-
-## Run locally
+## Run it on your computer
 
 ```bash
 python -m venv venv
@@ -87,6 +68,54 @@ pip install -r requirements.txt
 streamlit run app.py
 ```
 
+To try the admin console, set the admin name in the same window before starting the app:
+
+```bash
+$env:MEDIGUIDE_ADMINS = "your_admin_username"      # PowerShell
+streamlit run app.py
+```
+
+Then create an account with exactly that username.
+
+## Run the tests
+
+```bash
+python -m unittest discover -s tests -v
+```
+
+There are 15 tests. They cover the model files and predictions, the medicine rankings, account creation and login, password hashing, history privacy, usage statistics, deleting users, and PDF creation.
+
+## What's in the repository
+
+```
+app.py            the pages patients see and the sidebar login
+admin_view.py     the admin console
+db.py             accounts, saved history and statistics (SQLite)
+report.py         builds the PDF report
+models/           the trained model and its list of symptoms
+outputs/          medicine rankings, descriptions, precautions, symptom profiles, stress-test results
+notebooks/        data cleaning and evaluation
+tests/            unit tests
+docs/             data dictionary
+```
+
+## Limits you should know about
+
+- The symptom data looks synthetic, so the accuracy doesn't describe real patients.
+- Only 18 of the 41 conditions have medicine suggestions. For the rest, the app says to see a doctor.
+- Drug ratings are patient opinions, not clinical evidence.
+- The allergy filter matches medicine names only, not ingredients, and brand and generic names are listed separately.
+- The list of warning symptoms is my own and hasn't been reviewed by a doctor.
+- On the online app, accounts live in a local file that can reset when the app restarts, so saved history there is demo-level.
+
+## Data and credits
+
+- Symptom and condition files: a public Kaggle disease-symptom dataset.
+- Drug reviews: the Drug Review Dataset (Drugs.com) from the UCI Machine Learning Repository.
+
+The raw data isn't included in this repository. Check each dataset's license on its source page before reusing it.
+
+
 ## Tech stack
 
-Python 3.11, pandas, NumPy, scikit-learn, joblib, Streamlit. Deployed on Streamlit Community Cloud.
+Python 3.11, pandas, NumPy, scikit-learn, joblib, Streamlit, ReportLab and SQLite. Deployed on Streamlit Community Cloud.
