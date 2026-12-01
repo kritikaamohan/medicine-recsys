@@ -3,6 +3,7 @@
 A symptom guide that tells you what your symptoms might point to, how well they match, what you can do at home, and which medicines other patients rated well. It works without an account, and it is honest about what it does not know.
 
 **Try it:** https://kritikamohan-medicine-recsys.streamlit.app/
+
 **Built by:** Kritika Mohan, Zidio Internship Project 2 (Personalized Healthcare & Medicine Recommendation System)
 
 > ⚠️ **Please note:** MediGuide is a learning project. It gives general information only. It is not a diagnosis and not medical advice. Check with a doctor or pharmacist before taking any medicine, and don't enter real medical records.
